@@ -70,9 +70,28 @@ function fileForRestore(record) {
   return { file, note: '', disk: true };
 }
 
+function plainHash(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < bytes.length; i += 1) {
+    h1 = Math.imul(h1 ^ bytes[i], 0x01000193);
+    h2 = Math.imul(h2 ^ bytes[i], 0x01000193) ^ (h1 >>> 0);
+  }
+  const hex = (n) => (n >>> 0).toString(16).padStart(8, '0');
+  return `${hex(h1)}${hex(h2)}`;
+}
+
 async function sha256(buffer) {
-  const digest = await crypto.subtle.digest('SHA-256', buffer);
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  try {
+    const digest = await globalThis.crypto?.subtle?.digest('SHA-256', buffer);
+    if (digest) {
+      return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    }
+  } catch {
+    /* http em rede local: crypto.subtle não existe */
+  }
+  return plainHash(buffer);
 }
 
 function parseWithWorker(buffer, onProgress, onRows) {
