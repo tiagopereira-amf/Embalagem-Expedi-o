@@ -798,7 +798,7 @@ export function App() {
 
       {!desk ? (
         <p className="banner">
-          Consulta da semana publicada. Já embalado = E − GR. O balão chama-se «Embalado esta semana (plano)».
+          Consulta da semana publicada. Já embalado = E − GR. O balão de embalagem mostra o objetivo, os pares embalados no total e os pares embalados no objetivo.
           {published?.label ? ` Actualizado ${published.label}.` : ' Ainda não há semana publicada.'}
         </p>
       ) : null}
