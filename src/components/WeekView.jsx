@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { formatDateShort, formatPairs, formatPct, weekdayShort } from '../lib/dates.js';
 import { GroupedBar, LineChart, dayLabels } from './Charts.jsx';
 import { Metric } from './Metric.jsx';
-import { compliance, embalagemPercent, expedicaoObjetivo, faltaEmbalarOf, faltaExpedirOf, jaEmbaladoOf, marcaTable, num } from '../lib/metrics.js';
+import { compliance, embalagemCounted, embalagemPercent, expedicaoObjetivo, faltaEmbalarOf, faltaExpedirOf, jaEmbaladoOf, marcaTable, num } from '../lib/metrics.js';
 
 function fold(value) {
   return String(value || '')
@@ -186,17 +186,50 @@ function Figure({ id, label, value, hint, tone }) {
   );
 }
 
-function PctCard({ title, tone, pctId, pct, objetivo, realizado, realizadoLabel = 'realizado' }) {
+function paresOuVazio(value) {
+  return value == null || value === '' || Number.isNaN(Number(value));
+}
+
+function paresTotais(compare) {
+  if (!compare || compare.realizado == null || compare.extra == null) return null;
+  return num(compare.realizado) + num(compare.extraOutside);
+}
+
+function embaladosNoObjetivo(rows, byOp, hasPicagens) {
+  let total = 0;
+  for (const row of rows) {
+    const semana = hasPicagens ? (byOp.get(row.op) || 0) : 0;
+    total += embalagemCounted(jaEmbaladoOf(row), semana, expedicaoObjetivo(row)).total;
+  }
+  return total;
+}
+
+function expedidosNoObjetivo(rows, byOp, hasPicagens) {
+  if (!hasPicagens) return null;
+  const goalByOp = new Map();
+  for (const row of rows) goalByOp.set(row.op, (goalByOp.get(row.op) || 0) + expedicaoObjetivo(row));
+  let total = 0;
+  for (const [op, goal] of goalByOp) {
+    total += Math.min(Math.max(0, num(byOp.get(op) || 0)), Math.max(0, goal));
+  }
+  return total;
+}
+
+function PctCard({ title, tone, pctId, pct, lines }) {
   const emptyPct = pct == null || Number.isNaN(Number(pct));
-  const emptyReal = realizado == null || Number.isNaN(Number(realizado));
   return (
     <article className={`pct-card tone-${tone}`}>
       <div>
         <span>{title}</span>
-        <p>
-          Objetivo {formatPairs(objetivo)}
-          {' · '}
-          {realizadoLabel} {emptyReal ? '—' : formatPairs(realizado)}
+        <p className="pct-lines">
+          {lines.map((line) => {
+            const empty = paresOuVazio(line.value);
+            return (
+              <span key={line.id} data-metric={line.id} data-value={empty ? '' : String(line.value)}>
+                {line.label} {empty ? '—' : formatPairs(line.value)}
+              </span>
+            );
+          })}
         </p>
       </div>
       <strong data-metric={pctId} data-value={emptyPct ? '' : String(pct)}>
@@ -633,9 +666,11 @@ export function WeekView({ model, threshold, query, setQuery, today }) {
         card={{
           pctId: 'pct-emb',
           pct: emb.pct,
-          objetivo: emb.objetivo,
-          realizado: emb.realizado,
-          realizadoLabel: 'esta semana (plano)',
+          lines: [
+            { id: 'balao-objetivo-emb', label: 'Objetivo', value: emb.objetivo },
+            { id: 'balao-emb-total', label: 'Pares embalados (total)', value: paresTotais(emb) },
+            { id: 'balao-emb-objetivo', label: 'Pares embalados (objetivo)', value: embaladosNoObjetivo(inWeek, emb.byOp, model.hasPicagens) },
+          ],
         }}
         figures={[
           { id: 'objetivo', label: 'Objetivo de embalamento', value: emb.objetivo, hint: 'Obs, ou Quant − GR' },
@@ -652,8 +687,11 @@ export function WeekView({ model, threshold, query, setQuery, today }) {
         card={{
           pctId: 'pct-exp',
           pct: exp.pct,
-          objetivo: exp.objetivo,
-          realizado: exp.realizado,
+          lines: [
+            { id: 'balao-objetivo-exp', label: 'Objetivo', value: exp.objetivo },
+            { id: 'balao-exp-total', label: 'Pares expedidos (total)', value: paresTotais(exp) },
+            { id: 'balao-exp-objetivo', label: 'Pares expedidos (objetivo)', value: expedidosNoObjetivo(inWeek, exp.byOp, model.hasPicagens) },
+          ],
         }}
         figures={[
           { id: 'objetivo-exp', label: 'Objetivo de expedição', value: exp.objetivo, hint: 'Soma por OP: Obs, ou Quant − GR se Obs está vazio' },
